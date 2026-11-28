@@ -1,0 +1,929 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>onemorefix1337 — Презентации</title>
+<meta name="description" content="Портал интерактивных 3D-презентаций github.com/onemorefix1337: Булева алгебра, Поколения ЭВМ, Анатомия ПК.">
+<meta name="theme-color" content="#080512">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23080512'/%3E%3Ccircle cx='32' cy='32' r='15' fill='none' stroke='%23b794ff' stroke-width='5'/%3E%3Ccircle cx='32' cy='32' r='5.5' fill='%235ee1ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;600;700;800&family=Manrope:wght@400;500;600;700&display=swap">
+<style>
+:root {
+  --fd: 'Unbounded', 'Arial Black', system-ui, sans-serif;
+  --fb: 'Manrope', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --bg: #080512;
+  --bg-glow: rgba(125, 249, 255, .10);
+  --ink: #f7f3ec;
+  --ink2: rgba(247, 243, 236, .78);
+  --ink3: rgba(247, 243, 236, .52);
+  --line: rgba(247, 243, 236, .14);
+  --surface: rgba(14, 10, 26, .66);
+  --surface-hover: rgba(247, 243, 236, .08);
+  --acc: #7df9ff;
+  --acc2: #d9b8ff;
+  --btn-ink: #080512;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+}
+
+body[data-project="bool"] { --bg: #030a10; --acc: #7df9ff; --acc2: #b794ff; }
+body[data-project="evm"]  { --bg: #0e0803; --acc: #ffb13b; --acc2: #ff5e1a; }
+body[data-project="pc"]   { --bg: #030e08; --acc: #41ffa8; --acc2: #c3ff4d; }
+
+/* Светлая тема для проектора (без CSS-инверсии WebGL и без ViewTransitions) */
+html.pj { color-scheme: light; }
+html.pj body {
+  --ink: #150f26;
+  --ink2: rgba(21, 15, 38, .90);
+  --ink3: rgba(21, 15, 38, .70);
+  --line: rgba(21, 15, 38, .22);
+  --surface: rgba(255, 255, 255, .86);
+  --surface-hover: rgba(255, 255, 255, .96);
+  --btn-ink: #ffffff;
+}
+html.pj body[data-project="bool"] { --bg: #ecf7fa; --acc: #0e7490; --acc2: #6d28d9; }
+html.pj body[data-project="evm"]  { --bg: #fff5e8; --acc: #b45309; --acc2: #c2410c; }
+html.pj body[data-project="pc"]   { --bg: #edf9f2; --acc: #0f7a4a; --acc2: #4d7c0f; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: clamp(13px, 1.05vw, 16px); }
+
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--fb);
+  line-height: 1.5;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  transition: background-color .35s ease, color .16s ease;
+  -webkit-font-smoothing: antialiased;
+}
+
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; border-radius: 6px; }
+
+/* 3D-сцена и фон */
+#gl {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  z-index: 0; display: block; cursor: grab;
+}
+#gl:active { cursor: grabbing; }
+body.no3d #gl { display: none; }
+
+#ambient {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none;
+  background:
+    radial-gradient(65% 75% at 76% 48%, color-mix(in srgb, var(--acc) 14%, transparent), transparent 68%),
+    linear-gradient(90deg, color-mix(in srgb, var(--bg) 90%, transparent) 0%, color-mix(in srgb, var(--bg) 62%, transparent) 48%, transparent 78%);
+  transition: background .55s ease;
+}
+
+/* Тонкая сетка-координаты в духе стенда */
+#grid-bg {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: .35;
+  background-image:
+    linear-gradient(to right, var(--line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 80% 80% at 25% 50%, #000 10%, transparent 80%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 80% at 25% 50%, #000 10%, transparent 80%);
+}
+html.pj #grid-bg { opacity: .22; }
+
+/* Основной макет */
+.shell {
+  position: relative; z-index: 5;
+  min-height: 100vh; min-height: 100dvh;
+  max-width: 1440px; margin: 0 auto;
+  padding: 1.5rem clamp(1.25rem, 4.5vw, 4rem) 1.75rem;
+  display: flex; flex-direction: column; justify-content: space-between;
+  pointer-events: none;
+}
+.shell header, .shell .main-col, .shell .stage-badge { pointer-events: auto; }
+
+/* Верхняя панель */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 1rem; flex-wrap: wrap;
+}
+.brand {
+  display: inline-flex; align-items: center; gap: .65rem;
+  font: 700 .78rem var(--fd); letter-spacing: .12em; text-transform: uppercase;
+  color: var(--ink2);
+}
+.brand-dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--acc);
+  box-shadow: 0 0 12px var(--acc);
+  transition: background .4s ease, box-shadow .4s ease;
+}
+html.pj .brand-dot { box-shadow: none; }
+
+.toolbar {
+  display: flex; align-items: center; gap: .5rem; flex-wrap: wrap;
+}
+.tool-btn {
+  display: inline-flex; align-items: center; gap: .45rem;
+  padding: .45rem .85rem; border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  font-size: .82rem; font-weight: 600; color: var(--ink2);
+  transition: border-color .2s, color .2s, background-color .2s, transform .15s;
+}
+.tool-btn:hover { border-color: var(--acc); color: var(--ink); transform: translateY(-1px); }
+.tool-btn.on { border-color: var(--acc); color: var(--acc); }
+.tool-btn svg { width: 15px; height: 15px; flex: none; }
+.tool-btn kbd {
+  font: 700 .7rem var(--fb); padding: 1px 5px; border-radius: 4px;
+  border: 1px solid var(--line); color: var(--ink3);
+}
+
+/* Центральная область */
+.stage-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 620px) 1fr;
+  align-items: center;
+  gap: 2rem;
+  margin: auto 0;
+  padding: 1.75rem 0;
+}
+
+.main-col { display: flex; flex-direction: column; gap: 1.4rem; }
+
+.hero-kicker {
+  display: inline-flex; align-items: center; gap: .6rem;
+  font: 600 .72rem var(--fd); letter-spacing: .18em; text-transform: uppercase;
+  color: var(--acc);
+}
+.hero-kicker::before { content: ""; width: 1.6rem; height: 2px; background: currentColor; }
+
+.hero h1 {
+  font: 800 clamp(2.1rem, 3.8vw, 3.35rem)/1.04 var(--fd);
+  letter-spacing: -.03em;
+  margin: .55rem 0 .65rem;
+}
+.hero h1 .grad {
+  background: linear-gradient(100deg, var(--acc), var(--acc2));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.hero p {
+  color: var(--ink2); font-size: 1rem; max-width: 44ch;
+}
+
+/* Список-переключатель презентаций */
+.deck-list {
+  display: flex; flex-direction: column; gap: .75rem;
+}
+
+.deck-item {
+  --c: var(--acc);
+  --c2: var(--acc2);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  overflow: hidden;
+  transition: border-color .28s var(--ease), background-color .28s var(--ease), box-shadow .28s var(--ease), transform .2s var(--ease);
+}
+.deck-item[data-id="bool"] { --c: #7df9ff; --c2: #b794ff; }
+.deck-item[data-id="evm"]  { --c: #ffb13b; --c2: #ff5e1a; }
+.deck-item[data-id="pc"]   { --c: #41ffa8; --c2: #c3ff4d; }
+
+html.pj .deck-item[data-id="bool"] { --c: #0e7490; --c2: #6d28d9; }
+html.pj .deck-item[data-id="evm"]  { --c: #b45309; --c2: #c2410c; }
+html.pj .deck-item[data-id="pc"]   { --c: #0f7a4a; --c2: #4d7c0f; }
+
+.deck-item:hover {
+  border-color: color-mix(in srgb, var(--c) 55%, transparent);
+  background: var(--surface-hover);
+}
+.deck-item.active {
+  border-color: var(--c);
+  box-shadow: 0 16px 40px -22px color-mix(in srgb, var(--c) 70%, transparent);
+}
+html.pj .deck-item.active {
+  box-shadow: 0 12px 30px -14px rgba(21, 15, 38, .18);
+}
+
+.deck-head {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: .85rem;
+  padding: .95rem 1.1rem;
+  cursor: pointer;
+}
+
+.deck-idx {
+  width: 2.25rem; height: 2.25rem;
+  display: grid; place-items: center;
+  border-radius: 10px;
+  font: 700 .78rem var(--fd);
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
+  transition: background .25s, color .25s;
+}
+.deck-item.active .deck-idx {
+  background: var(--c);
+  color: var(--btn-ink);
+  border-color: var(--c);
+}
+
+.deck-titles { min-width: 0; }
+.deck-titles h2 {
+  font: 700 1.08rem/1.2 var(--fd);
+  color: var(--ink);
+  margin-bottom: .18rem;
+}
+.deck-titles span {
+  display: block; font-size: .82rem; color: var(--ink3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.deck-meta {
+  font: 600 .74rem var(--fd);
+  color: var(--ink3);
+  padding: .24rem .6rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.deck-quick {
+  width: 2.2rem; height: 2.2rem;
+  display: grid; place-items: center;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  color: var(--ink2);
+  transition: background .2s, border-color .2s, color .2s, transform .15s;
+}
+.deck-quick:hover {
+  background: var(--c); border-color: var(--c); color: var(--btn-ink);
+  transform: translate(1px, -1px);
+}
+
+/* Раскрывающиеся детали активного проекта */
+.deck-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows .32s var(--ease);
+}
+.deck-item.active .deck-body { grid-template-rows: 1fr; }
+.deck-inner { overflow: hidden; }
+.deck-content {
+  padding: 0 1.1rem 1.1rem 4.2rem;
+  display: flex; flex-direction: column; gap: .85rem;
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  padding-top: .85rem;
+}
+.deck-desc { font-size: .92rem; color: var(--ink2); line-height: 1.48; }
+
+.deck-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.deck-chips span {
+  font-size: .76rem; font-weight: 600; color: var(--ink2);
+  padding: .2rem .6rem; border-radius: 999px;
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c) 26%, transparent);
+}
+
+.deck-actions {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .6rem;
+}
+.btn-launch {
+  display: inline-flex; align-items: center; gap: .5rem;
+  padding: .62rem 1.25rem; border-radius: 10px;
+  font: 700 .8rem var(--fd);
+  color: var(--btn-ink);
+  background: linear-gradient(95deg, var(--c), var(--c2));
+  box-shadow: 0 8px 24px -8px color-mix(in srgb, var(--c) 70%, transparent);
+  transition: transform .18s var(--ease), box-shadow .2s;
+}
+.btn-launch:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px -8px color-mix(in srgb, var(--c) 90%, transparent);
+}
+html.pj .btn-launch { box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--c) 50%, transparent); }
+
+.btn-repo {
+  display: inline-flex; align-items: center; gap: .35rem;
+  padding: .58rem .95rem; border-radius: 10px;
+  border: 1px solid var(--line);
+  font-size: .82rem; font-weight: 600; color: var(--ink2);
+  transition: border-color .2s, color .2s, background .2s;
+}
+.btn-repo:hover { border-color: var(--c); color: var(--ink); background: color-mix(in srgb, var(--c) 10%, transparent); }
+
+/* Нижняя строка */
+.bottombar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 1rem; flex-wrap: wrap;
+  font-size: .8rem; color: var(--ink3);
+}
+.keys-hint { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; pointer-events: auto; }
+.keys-hint kbd {
+  font: 700 .72rem var(--fb); padding: 1px 6px; border-radius: 4px;
+  border: 1px solid var(--line); color: var(--ink2);
+}
+.stage-badge {
+  display: inline-flex; align-items: center; gap: .55rem;
+  padding: .38rem .75rem; border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  backdrop-filter: blur(10px);
+  font: 600 .72rem var(--fd); color: var(--ink2);
+}
+.stage-badge button {
+  color: var(--acc); font: 700 .78rem var(--fb);
+  padding: 0 .25rem;
+}
+.stage-badge button:hover { text-decoration: underline; }
+
+/* Плавный уход при клике на ссылку */
+body.leaving .shell { opacity: 0; transform: translateY(-4px); transition: opacity .18s ease, transform .18s ease; }
+
+/* Адаптив */
+@media (max-width: 960px) {
+  .stage-grid { grid-template-columns: 1fr; padding: 1rem 0; }
+  #ambient {
+    background:
+      radial-gradient(90% 60% at 50% 85%, color-mix(in srgb, var(--acc) 16%, transparent), transparent 70%),
+      linear-gradient(180deg, color-mix(in srgb, var(--bg) 92%, transparent) 0%, color-mix(in srgb, var(--bg) 76%, transparent) 65%, color-mix(in srgb, var(--bg) 55%, transparent) 100%);
+  }
+  .deck-content { padding-left: 1.1rem; }
+  .deck-meta { display: none; }
+}
+@media (max-width: 560px) {
+  .deck-head { grid-template-columns: auto 1fr auto; }
+  .deck-quick { display: none; }
+  .keys-hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition-duration: .01ms !important; }
+}
+</style>
+<script>
+(function () {
+  try {
+    var q = location.search;
+    var m = /[?&]go=(bool|evm|pc)(?:&|$)/.exec(q) || /^#go=(bool|evm|pc)$/.exec(location.hash);
+    if (m) { location.replace('https://onemorefix1337.github.io/' + m[1] + '/'); return; }
+    if (localStorage.getItem('pres.hub.theme') === 'proj') document.documentElement.classList.add('pj');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body data-project="bool">
+
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="grid-bg" aria-hidden="true"></div>
+<div id="ambient" aria-hidden="true"></div>
+
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <span>onemorefix1337 // archive</span>
+    </div>
+
+    <div class="toolbar">
+      <button type="button" class="tool-btn" id="btn-theme" title="Светлая тема для проектора / тёмная (S)">
+        <svg id="ico-theme" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+        <span id="lbl-theme">Проектор</span>
+        <kbd>S</kbd>
+      </button>
+
+      <button type="button" class="tool-btn on" id="btn-fx" title="Свечение 3D вкл/выкл (Q)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>
+        <span>3D Glow</span>
+        <kbd>Q</kbd>
+      </button>
+
+      <a class="tool-btn" href="https://github.com/onemorefix1337" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
+        <span>GitHub</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="stage-grid">
+    <section class="main-col">
+      <div class="hero">
+        <div class="hero-kicker">Интерактивные 3D-деки</div>
+        <h1>Все <span class="grad">презентации</span></h1>
+        <p>Выберите проект из списка — 3D-сцена справа подстроится под тему, а кнопка или клавиша откроет саму презентацию.</p>
+      </div>
+
+      <div class="deck-list" id="deck-list" role="tablist" aria-label="Список презентаций">
+
+        <!-- 01. BOOL -->
+        <article class="deck-item active" data-id="bool" data-url="https://onemorefix1337.github.io/bool/" data-model="Логический куб 0·1">
+          <div class="deck-head" role="tab" tabindex="0" aria-selected="true">
+            <div class="deck-idx">01</div>
+            <div class="deck-titles">
+              <h2>Булева алгебра</h2>
+              <span>0, 1 и всё остальное · /bool</span>
+            </div>
+            <span class="deck-meta">9 слайдов</span>
+            <a class="deck-quick go-link" href="https://onemorefix1337.github.io/bool/" title="Сразу открыть /bool" aria-label="Открыть Булева алгебра">↗</a>
+          </div>
+          <div class="deck-body">
+            <div class="deck-inner">
+              <div class="deck-content">
+                <p class="deck-desc">От идей Джорджа Буля и реле Шеннона до вентилей NOT, AND, OR, NAND, законов Де Моргана, полусумматора и особенностей boolean в Python и JS.</p>
+                <div class="deck-chips">
+                  <span>Лаборатория вентилей</span>
+                  <span>Таблица истинности</span>
+                  <span>3D на каждом слайде</span>
+                </div>
+                <div class="deck-actions">
+                  <a class="btn-launch go-link" href="https://onemorefix1337.github.io/bool/">Открыть презентацию →</a>
+                  <a class="btn-repo" href="https://github.com/onemorefix1337/bool" target="_blank" rel="noopener noreferrer">Код на GitHub ↗</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- 02. EVM -->
+        <article class="deck-item" data-id="evm" data-url="https://onemorefix1337.github.io/evm/" data-model="Электронная лампа">
+          <div class="deck-head" role="tab" tabindex="0" aria-selected="false">
+            <div class="deck-idx">02</div>
+            <div class="deck-titles">
+              <h2>Поколения ЭВМ</h2>
+              <span>От ламп до кубитов · /evm</span>
+            </div>
+            <span class="deck-meta">42 слайда</span>
+            <a class="deck-quick go-link" href="https://onemorefix1337.github.io/evm/" title="Сразу открыть /evm" aria-label="Открыть Поколения ЭВМ">↗</a>
+          </div>
+          <div class="deck-body">
+            <div class="deck-inner">
+              <div class="deck-content">
+                <p class="deck-desc">Эволюция вычислительной техники: от 17 468 ламп ЭНИАК и транзисторов до техпроцесса 2 нм GAA, нейроморфных чипов, фотоники и квантовых компьютеров.</p>
+                <div class="deck-chips">
+                  <span>5+ интерактивных стендов</span>
+                  <span>Сфера Блоха и Амдал</span>
+                  <span>Режим докладчика & квиз</span>
+                </div>
+                <div class="deck-actions">
+                  <a class="btn-launch go-link" href="https://onemorefix1337.github.io/evm/">Открыть презентацию →</a>
+                  <a class="btn-repo" href="https://github.com/onemorefix1337/evm" target="_blank" rel="noopener noreferrer">Код на GitHub ↗</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- 03. PC -->
+        <article class="deck-item" data-id="pc" data-url="https://onemorefix1337.github.io/pc/" data-model="Процессор и кулер">
+          <div class="deck-head" role="tab" tabindex="0" aria-selected="false">
+            <div class="deck-idx">03</div>
+            <div class="deck-titles">
+              <h2>Анатомия ПК</h2>
+              <span>Комплектующие от сокета до писка · /pc</span>
+            </div>
+            <span class="deck-meta">38 слайдов</span>
+            <a class="deck-quick go-link" href="https://onemorefix1337.github.io/pc/" title="Сразу открыть /pc" aria-label="Открыть Анатомия ПК">↗</a>
+          </div>
+          <div class="deck-body">
+            <div class="deck-inner">
+              <div class="deck-content">
+                <p class="deck-desc">Подробный разбор железа с 3D-взрыв-схемой и метками узлов: материнская плата, CPU, охлаждение, DDR4/DDR5, GPU, тест NVMe/SATA/HDD, калькулятор БП и POST-коды.</p>
+                <div class="deck-chips">
+                  <span>3D-взрыв-схема узлов</span>
+                  <span>Симулятор ПК-спикера</span>
+                  <span>Тренажёр Open Bench</span>
+                </div>
+                <div class="deck-actions">
+                  <a class="btn-launch go-link" href="https://onemorefix1337.github.io/pc/">Открыть презентацию →</a>
+                  <a class="btn-repo" href="https://github.com/onemorefix1337/pc" target="_blank" rel="noopener noreferrer">Код на GitHub ↗</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+      </div>
+    </section>
+  </main>
+
+  <footer class="bottombar">
+    <div class="keys-hint">
+      <span><kbd>↑</kbd> <kbd>↓</kbd> выбрать</span>
+      <span><kbd>Enter</kbd> открыть</span>
+      <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> быстрый переход</span>
+    </div>
+
+    <div class="stage-badge" id="stage-badge">
+      <span>3D // <strong id="model-name">Логический куб 0·1</strong></span>
+      <button type="button" id="btn-reset-3d" title="Сбросить угол 3D-модели (R)">↺ сброс</button>
+    </div>
+  </footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+
+  var items = $$('.deck-item');
+  var ids = items.map(function (el) { return el.dataset.id; });
+  var activeIdx = 0;
+  var fx = 1;
+
+  var modelNameEl = $('#model-name');
+  var themeBtn = $('#btn-theme');
+  var themeLbl = $('#lbl-theme');
+  var themeIco = $('#ico-theme');
+  var fxBtn = $('#btn-fx');
+
+  /* ───── Выбор проекта ───── */
+  var onProjectChange = null;
+  function selectProject(idx) {
+    idx = (idx + items.length) % items.length;
+    activeIdx = idx;
+    var activeItem = items[idx];
+    items.forEach(function (el, i) {
+      var on = i === idx;
+      el.classList.toggle('active', on);
+      el.querySelector('.deck-head').setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    var id = activeItem.dataset.id;
+    document.body.dataset.project = id;
+    modelNameEl.textContent = activeItem.dataset.model;
+    if (onProjectChange) onProjectChange(id, idx);
+  }
+
+  items.forEach(function (el, idx) {
+    var head = el.querySelector('.deck-head');
+    head.addEventListener('click', function (e) {
+      if (e.target.closest('a')) return;
+      selectProject(idx);
+    });
+    head.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (activeIdx === idx) navigateTo(el.dataset.url);
+        else selectProject(idx);
+      }
+    });
+  });
+
+  /* ───── Переход на выбранную презентацию ───── */
+  function navigateTo(url) {
+    if (!url) return;
+    document.body.classList.add('leaving');
+    setTimeout(function () { location.href = url; }, 190);
+  }
+  window.addEventListener('pageshow', function () {
+    document.body.classList.remove('leaving');
+  });
+
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('a.go-link');
+    if (!a) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    navigateTo(a.href);
+  });
+
+  /* ───── Переключение темы (без startViewTransition и CSS-фильтров на WebGL) ───── */
+  var onThemeSync = null;
+  function syncThemeUI() {
+    var isPj = document.documentElement.classList.contains('pj');
+    themeBtn.classList.toggle('on', isPj);
+    themeLbl.textContent = isPj ? 'Тёмная' : 'Проектор';
+    themeIco.innerHTML = isPj
+      ? '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
+      : '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>';
+    if (onThemeSync) onThemeSync(isPj);
+  }
+
+  function toggleTheme() {
+    var root = document.documentElement;
+    var nextPj = !root.classList.contains('pj');
+    root.classList.toggle('pj', nextPj);
+    try { localStorage.setItem('pres.hub.theme', nextPj ? 'proj' : 'dark'); } catch (e) {}
+    syncThemeUI();
+  }
+  themeBtn.addEventListener('click', toggleTheme);
+
+  /* ───── Клавиатура ───── */
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key, kl = k.toLowerCase();
+    if (k === '1' || k === '2' || k === '3') {
+      e.preventDefault();
+      var target = items[parseInt(k, 10) - 1];
+      if (target) navigateTo(target.dataset.url);
+      return;
+    }
+    if (kl === 's' || kl === 'ы') { e.preventDefault(); toggleTheme(); return; }
+    if (kl === 'q' || kl === 'й') { e.preventDefault(); toggleFx(); return; }
+    if (kl === 'r' || kl === 'к') { e.preventDefault(); resetOrbit(); return; }
+    if (k === 'ArrowDown' || k === 'ArrowRight') { e.preventDefault(); selectProject(activeIdx + 1); return; }
+    if (k === 'ArrowUp' || k === 'ArrowLeft') { e.preventDefault(); selectProject(activeIdx - 1); return; }
+    if (k === 'Enter' && !e.target.closest('a, button, [role="tab"]')) {
+      e.preventDefault();
+      navigateTo(items[activeIdx].dataset.url);
+    }
+  });
+
+  /* ───── 3D-сцена (Three.js) ───── */
+  var toggleFx = function () {};
+  var resetOrbit = function () {};
+
+  try {
+    if (typeof THREE === 'undefined') throw new Error('THREE missing');
+    var cv = $('#gl');
+    var renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'default' });
+    var scene = new THREE.Scene();
+    var camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 100);
+    camera.position.z = 10.5;
+
+    var PALETTES = {
+      dark: {
+        bool: [0x7df9ff, 0xb794ff],
+        evm:  [0xffb13b, 0xff5e1a],
+        pc:   [0x41ffa8, 0xc3ff4d]
+      },
+      proj: {
+        bool: [0x0e7490, 0x6d28d9],
+        evm:  [0xb45309, 0xc2410c],
+        pc:   [0x0f7a4a, 0x4d7c0f]
+      }
+    };
+
+    var tgtA = new THREE.Color(PALETTES.dark.bool[0]);
+    var tgtB = new THREE.Color(PALETTES.dark.bool[1]);
+    var curA = tgtA.clone(), curB = tgtB.clone();
+
+    var MA = new THREE.MeshBasicMaterial({ wireframe: true, transparent: true, opacity: .72, depthWrite: false });
+    var MB = new THREE.MeshBasicMaterial({ wireframe: true, transparent: true, opacity: .55, depthWrite: false });
+    var FA = new THREE.MeshBasicMaterial({ transparent: true, opacity: .20, depthWrite: false });
+    var FB = new THREE.MeshBasicMaterial({ transparent: true, opacity: .50, depthWrite: false });
+
+    function bitTex(ch) {
+      var c = document.createElement('canvas'); c.width = c.height = 64;
+      var g = c.getContext('2d');
+      g.font = '800 50px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = '#fff'; g.fillText(ch, 32, 34);
+      return new THREE.CanvasTexture(c);
+    }
+    var SP0 = new THREE.SpriteMaterial({ map: bitTex('0'), transparent: true, depthWrite: false, opacity: .82 });
+    var SP1 = new THREE.SpriteMaterial({ map: bitTex('1'), transparent: true, depthWrite: false, opacity: .9 });
+    var mats = [MA, MB, FA, FB, SP0, SP1];
+
+    function mesh(g, m) { return new THREE.Mesh(g, m); }
+
+    /* 1. Bool: логический куб 3×3×3 + биты 0/1 */
+    function makeBool() {
+      var g = new THREE.Group();
+      var cube = new THREE.Group();
+      var box = new THREE.BoxGeometry(.76, .76, .76);
+      for (var i = -1; i <= 1; i++) {
+        for (var j = -1; j <= 1; j++) {
+          for (var k = -1; k <= 1; k++) {
+            var b = mesh(box, (i + j + k + 3) % 2 === 0 ? FB : MA);
+            b.position.set(i * 1.08, j * 1.08, k * 1.08);
+            cube.add(b);
+          }
+        }
+      }
+      g.add(cube);
+
+      var bits = new THREE.Group();
+      for (var s = 0; s < 26; s++) {
+        var sp = new THREE.Sprite(s % 2 ? SP1 : SP0);
+        var a = (s / 26) * Math.PI * 2;
+        var rad = 2.85 + (s % 3) * .55;
+        sp.position.set(Math.cos(a) * rad, ((s % 5) - 2) * .72, Math.sin(a) * rad);
+        sp.scale.setScalar(.42);
+        bits.add(sp);
+      }
+      g.add(bits);
+
+      g.u = function (t) {
+        cube.rotation.y = t * .28;
+        cube.rotation.x = .38 + Math.sin(t * .35) * .15;
+        bits.rotation.y = -t * .18;
+      };
+      return g;
+    }
+
+    /* 2. EVM: электронная лампа */
+    function makeEvm() {
+      var g = new THREE.Group();
+      var tube = new THREE.Group();
+      tube.add(mesh(new THREE.CylinderGeometry(1.15, 1.15, 3.2, 28, 1, true), MA));
+      var dome = mesh(new THREE.SphereGeometry(1.15, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), MA);
+      dome.position.y = 1.6;
+      tube.add(dome);
+      var base = mesh(new THREE.CylinderGeometry(1.22, 1.22, .65, 24), FA);
+      base.position.y = -1.92;
+      tube.add(base);
+      for (var p = 0; p < 8; p++) {
+        var ang = (p / 8) * Math.PI * 2;
+        var pin = mesh(new THREE.CylinderGeometry(.05, .05, .72, 8), MB);
+        pin.position.set(Math.cos(ang) * .72, -2.52, Math.sin(ang) * .72);
+        tube.add(pin);
+      }
+      var cathode = mesh(new THREE.CylinderGeometry(.22, .22, 2.4, 16), FB);
+      tube.add(cathode);
+      for (var r = -1; r <= 1; r++) {
+        var ring = mesh(new THREE.TorusGeometry(.72, .03, 8, 40), MB);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = r * .78;
+        tube.add(ring);
+      }
+      var orbit = mesh(new THREE.TorusGeometry(2.3, .025, 8, 72), MB);
+      orbit.rotation.x = Math.PI / 2.4;
+      tube.add(orbit);
+
+      g.add(tube);
+      g.u = function (t) {
+        tube.rotation.y = t * .32;
+        tube.position.y = Math.sin(t * 1.1) * .12;
+        var pulse = 1 + Math.sin(t * 5) * .06;
+        cathode.scale.set(pulse, 1, pulse);
+        orbit.rotation.z = t * .4;
+      };
+      return g;
+    }
+
+    /* 3. PC: процессор + радиатор + кулер */
+    function makePc() {
+      var g = new THREE.Group();
+      var board = new THREE.Group();
+      board.add(mesh(new THREE.BoxGeometry(3.8, .16, 3.8), MA));
+      board.add(mesh(new THREE.BoxGeometry(3.75, .1, 3.75), FA));
+      var cpu = mesh(new THREE.BoxGeometry(1.75, .22, 1.75), FB);
+      cpu.position.y = .22;
+      board.add(cpu);
+      for (var i = -3; i <= 3; i++) {
+        var fin = mesh(new THREE.BoxGeometry(1.85, .55, .06), MB);
+        fin.position.set(0, .66, i * .24);
+        board.add(fin);
+      }
+      var fan = new THREE.Group();
+      fan.position.y = 1.12;
+      fan.add(mesh(new THREE.TorusGeometry(1.15, .04, 8, 48), MB));
+      fan.add(mesh(new THREE.CylinderGeometry(.28, .28, .12, 16), FB));
+      for (var b = 0; b < 7; b++) {
+        var blade = mesh(new THREE.BoxGeometry(.9, .04, .22), FB);
+        var a = (b / 7) * Math.PI * 2;
+        blade.position.set(Math.cos(a) * .62, 0, Math.sin(a) * .62);
+        blade.rotation.y = -a;
+        blade.rotation.x = .35;
+        fan.add(blade);
+      }
+      board.add(fan);
+      board.rotation.x = .68;
+      g.add(board);
+
+      g.u = function (t) {
+        fan.rotation.y = t * 2.8;
+        board.rotation.y = Math.sin(t * .35) * .55 - .35;
+      };
+      return g;
+    }
+
+    var models = [makeBool(), makeEvm(), makePc()];
+    var extents = [3.6, 3.2, 3.4];
+    models.forEach(function (m) { m.t = 0; m.visible = false; scene.add(m); });
+
+    /* Фоновые частицы */
+    var PCOUNT = 380;
+    var pPos = new Float32Array(PCOUNT * 3);
+    for (var j = 0; j < PCOUNT; j++) {
+      pPos[j * 3]     = (Math.random() - .5) * 28;
+      pPos[j * 3 + 1] = (Math.random() - .5) * 18;
+      pPos[j * 3 + 2] = (Math.random() - .5) * 14 - 2;
+    }
+    var pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    var pm = new THREE.PointsMaterial({ size: .08, transparent: true, opacity: .75, depthWrite: false });
+    var hm = new THREE.PointsMaterial({ size: .28, transparent: true, opacity: .20, depthWrite: false, blending: THREE.AdditiveBlending });
+    var pts = new THREE.Points(pGeo, pm);
+    var halo = new THREE.Points(pGeo, hm);
+    scene.add(pts, halo);
+    mats.push(pm, hm);
+
+    function refreshColors() {
+      var isPj = document.documentElement.classList.contains('pj');
+      var mode = isPj ? PALETTES.proj : PALETTES.dark;
+      var id = ids[activeIdx] || 'bool';
+      var pair = mode[id] || mode.bool;
+      tgtA.setHex(pair[0]);
+      tgtB.setHex(pair[1]);
+
+      var bl = (!isPj && fx) ? THREE.AdditiveBlending : THREE.NormalBlending;
+      mats.forEach(function (m) {
+        if (m !== hm && m.blending !== bl) { m.blending = bl; m.needsUpdate = true; }
+      });
+      halo.visible = !isPj && !!fx;
+      MA.opacity = isPj ? .88 : .72;
+      MB.opacity = isPj ? .72 : .55;
+      FA.opacity = isPj ? .18 : (fx ? .24 : .14);
+      FB.opacity = isPj ? .48 : (fx ? .55 : .42);
+      pm.size = fx ? .085 : .06;
+      pm.opacity = isPj ? .55 : .78;
+      fxBtn.classList.toggle('on', !!fx);
+    }
+
+    onProjectChange = refreshColors;
+    onThemeSync = refreshColors;
+
+    toggleFx = function () {
+      fx ^= 1;
+      refreshColors();
+    };
+    fxBtn.addEventListener('click', toggleFx);
+
+    var narrow = false, mx = 0, my = 0;
+    var orbitX = 0, orbitY = 0, drag = false, dx0 = 0, dy0 = 0;
+    cv.addEventListener('pointerdown', function (e) { drag = true; dx0 = e.clientX; dy0 = e.clientY; });
+    window.addEventListener('pointermove', function (e) {
+      mx = e.clientX / innerWidth - .5;
+      my = e.clientY / innerHeight - .5;
+      if (drag) {
+        orbitY += (e.clientX - dx0) * .006;
+        orbitX = Math.max(-.8, Math.min(.8, orbitX + (e.clientY - dy0) * .005));
+        dx0 = e.clientX; dy0 = e.clientY;
+      }
+    });
+    window.addEventListener('pointerup', function () { drag = false; });
+    cv.addEventListener('dblclick', function () { resetOrbit(); });
+
+    resetOrbit = function () { orbitX = 0; orbitY = 0; };
+    $('#btn-reset-3d').addEventListener('click', resetOrbit);
+
+    function resize() {
+      var w = innerWidth, h = innerHeight;
+      narrow = w <= 960 || w < h;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    var rm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var clock = 0, last = 0;
+    (function loop(ts) {
+      requestAnimationFrame(loop);
+      var dt = Math.min((ts - last) / 1000 || 0.016, 0.1);
+      last = ts;
+      if (!rm) clock += dt;
+
+      curA.lerp(tgtA, .07);
+      curB.lerp(tgtB, .07);
+      MA.color.copy(curA); FA.color.copy(curA); SP0.color.copy(curA); hm.color.copy(curA);
+      MB.color.copy(curB); FB.color.copy(curB); SP1.color.copy(curB); pm.color.copy(curB);
+
+      var hw = Math.tan(.4014) * 10.5 * camera.aspect;
+      models.forEach(function (m, i) {
+        var target = i === activeIdx ? 1 : 0;
+        m.t += (target - m.t) * Math.min(1, dt * 5);
+        m.visible = m.t > .01;
+        if (!m.visible) return;
+
+        var e = m.t * m.t * (3 - 2 * m.t);
+        var sc, px = 0, py = 0;
+        if (narrow) {
+          sc = Math.min(.55, hw * .8 / extents[i]);
+          py = -2.5;
+        } else {
+          sc = Math.min(1.05, hw * .46 / extents[i]);
+          px = hw * .55;
+        }
+        m.scale.setScalar(sc * e);
+        m.position.set(px, py, 0);
+        m.rotation.set(orbitX, orbitY, 0);
+        if (m.u) m.u(clock, dt);
+      });
+
+      pts.rotation.y = halo.rotation.y = clock * .02;
+      camera.position.x += (mx * 1.1 - camera.position.x) * .04;
+      camera.position.y += (-my * .85 - camera.position.y) * .04;
+      camera.lookAt(0, 0, 0);
+      renderer.render(scene, camera);
+    })(0);
+  } catch (e) {
+    document.body.classList.add('no3d');
+    $('#stage-badge').style.display = 'none';
+  }
+
+  syncThemeUI();
+  selectProject(0);
+})();
+</script>
+</body>
+</html>
